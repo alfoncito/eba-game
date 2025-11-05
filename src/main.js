@@ -1,5 +1,7 @@
-import { Application, Assets, Sprite } from "pixi.js";
+import { Application, Assets, Container, Sprite } from "pixi.js";
+import { Ticker, autoDetectRenderer } from "pixi.js";
 
+/*
 (async () => {
   // Create a new application
   const app = new Application();
@@ -33,3 +35,22 @@ import { Application, Assets, Sprite } from "pixi.js";
     bunny.rotation += 0.1 * time.deltaTime;
   });
 })();
+*/
+
+const main = async () => {
+  let renderer = await autoDetectRenderer(),
+    ticker = new Ticker(),
+    container = new Container();
+
+  renderer.resize(window.innerWidth, window.innerHeight);
+  ticker.add(ticker => {
+    renderer.render({
+      target: container,
+      clear: true
+    });    
+  });
+
+  ticker.start();
+};
+
+document.addEventListener('DOMContentLoaded', main);
