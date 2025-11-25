@@ -1,5 +1,6 @@
 import { Application, Assets, Container, Sprite } from "pixi.js";
 import { Ticker, autoDetectRenderer } from "pixi.js";
+import { Player } from "./player";
 
 /*
 (async () => {
@@ -38,19 +39,23 @@ import { Ticker, autoDetectRenderer } from "pixi.js";
 */
 
 const main = async () => {
-  let renderer = await autoDetectRenderer(),
+  let renderer = await autoDetectRenderer({ preference: "webgpu" }),
+    player = new Player(),
     ticker = new Ticker(),
     container = new Container();
 
+  document.getElementById("pixi-container").appendChild(renderer.canvas);
   renderer.resize(window.innerWidth, window.innerHeight);
-  ticker.add(ticker => {
-    renderer.render({
-      target: container,
-      clear: true
-    });    
+
+  container.addChild(player.container);
+
+  ticker.add((time) => {
+    player.update(time);
+    renderer.clear();
+    renderer.render(container);
   });
 
   ticker.start();
 };
 
-document.addEventListener('DOMContentLoaded', main);
+document.addEventListener("DOMContentLoaded", main);
