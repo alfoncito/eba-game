@@ -1,3 +1,67 @@
+import { deepCopy } from "./utils";
+
+export const stayLegs = {
+  leftHip: {
+    type: "set",
+    distance: 0.5,
+    degree: 0,
+  },
+  leftKnee: {
+    type: "set",
+    degree: 55,
+  },
+  leftAnkle: {
+    type: "set",
+    degree: 95,
+  },
+  rightHip: {
+    type: "set",
+    distance: 0.5,
+    degree: 180,
+  },
+  rightKnee: {
+    type: "set",
+    degree: 100,
+  },
+  rightAnkle: {
+    type: "set",
+    degree: 135,
+  },
+};
+
+export const stayThorax = {
+  butt: {
+    type: "set",
+    degree: 80,
+  },
+  neck: {
+    type: "set",
+    degree: 280,
+  },
+};
+
+export const rightPointingArms = {
+  rightWrist: {
+    type: "followingMouse",
+  },
+  rightElbow: {
+    type: "copyRadian",
+    boneReference: "rightWrist",
+    offset: 0.25,
+  },
+};
+
+export const leftPoitingArms = {
+  rightWrist: {
+    type: "followingMouse",
+  },
+  rightElbow: {
+    type: "copyRadian",
+    boneReference: "rightWrist",
+    offset: -0.25,
+  },
+};
+
 export const runningThorax = {
   neck: {
     type: "animate",
@@ -79,4 +143,32 @@ export const runningLegs = {
     },
     duration: 1,
   },
+};
+
+export const invertOrders = (orders) => {
+  let invertedOrders = deepCopy(orders);
+
+  for (let order of Object.values(invertedOrders)) {
+    if (order.type === "animate") {
+      for (let frame of Object.values(order.keyframes))
+        if (frame.hasOwnProperty("degree")) frame.degree = 180 - frame.degree;
+    } else if (order.type === "set") {
+      if (order.hasOwnProperty("degree")) order.degree = 180 - order.degree;
+    }
+  }
+
+  return invertedOrders;
+};
+
+export const swapOrders = (orders, ...swops) => {
+  let copy = deepCopy(orders);
+
+  swops.forEach(([order1, order2]) => {
+    let aux = copy[order1];
+
+    copy[order1] = copy[order2];
+    copy[order2] = aux;
+  });
+
+  return copy;
 };

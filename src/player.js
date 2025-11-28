@@ -1,5 +1,15 @@
-import { runningLegs, runningThorax } from "./playes-orders.js";
-import { degreeToRadian } from "./utils.js";
+import {
+  invertOrders,
+  leftPoitingArms,
+  rightPointingArms,
+  runningLegs,
+  runningThorax,
+  stayLegs,
+  stayThorax,
+  swapOrders,
+} from "./player-orders.js";
+import { control } from "./control.js";
+import { degreeToRadian, calcRadian } from "./utils.js";
 import { Container, Graphics } from "pixi.js";
 import gsap from "gsap";
 
@@ -25,10 +35,35 @@ class ControllerManager {
   container;
   #controllers;
   #skull;
+  #direction;
+  #speed;
   #stateOrders = {
-    running: {
+    rightStay: {
+      ...rightPointingArms,
+      ...stayThorax,
+      ...stayLegs,
+    },
+    leftStay: {
+      ...leftPoitingArms,
+      ...invertOrders(stayThorax),
+      ...invertOrders(
+        swapOrders(
+          stayLegs,
+          ["leftHip", "rightHip"],
+          ["leftKnee", "rightKnee"],
+          ["leftAnkle", "rightAnkle"],
+        ),
+      ),
+    },
+    rightRunning: {
+      ...leftPoitingArms,
       ...runningThorax,
       ...runningLegs,
+    },
+    leftRunning: {
+      ...rightPointingArms,
+      ...invertOrders(runningThorax),
+      ...invertOrders(runningLegs),
     },
   };
 
@@ -36,16 +71,71 @@ class ControllerManager {
     this.container = new Container();
     this.#skull = this.#createSkull();
     this.#controllers = this.#createControllers();
+    this.#direction = "right";
+    this.#speed = 0;
 
     this.container.position.set(300, 200);
     for (let node of Object.values(this.#controllers))
       this.container.addChild(node.sprite);
-    this.useState("running");
+
+    this.handleKeyUp = this.handleKeyUp.bind(this);
+    this.handleKeyDown = this.handleKeyDown.bind(this);
+    control.onkeyup(this.handleKeyUp);
+    control.onkeydown(this.handleKeyDown);
+
+    this.useState("leftStay");
   }
 
   update(time) {
+    this.#updateMovement(time);
     for (let k in this.#controllers) this.#controllers[k].update(time);
     for (let k in this.#controllers) this.#controllers[k].draw(time);
+  }
+
+  #updateMovement(time) {
+    const ASC = 0.7;
+
+    let key = control.lastPressed("left", "right");
+
+    if (key && key !== this.#direction) {
+      this.#changeDirection(key);
+      this.#speed = -this.#speed;
+    }
+
+    if (key === "left")
+      this.#speed = Math.max(this.#speed - ASC * time.deltaTime, -10);
+    else if (key === "right")
+      this.#speed = Math.min(this.#speed + ASC * time.deltaTime, 10);
+    else {
+      let sign = Math.sign(this.#speed);
+
+      if (sign === 1)
+        this.#speed = Math.max(this.#speed - ASC * time.deltaTime, 0);
+      else if (sign === -1)
+        this.#speed = Math.min(this.#speed + ASC * time.deltaTime, 0);
+    }
+
+    this.container.position.x += this.#speed * time.deltaTime;
+  }
+
+  #changeDirection(direction) {
+    this.#direction = direction;
+  }
+
+  handleKeyDown() {
+    let key = control.lastPressed("left", "right");
+
+    if (key === "left") this.useState("leftRunning");
+    else if (key === "right") this.useState("rightRunning");
+  }
+
+  handleKeyUp() {
+    let key = control.lastPressed("left", "right");
+
+    if (key === "left") this.useState("leftRunning");
+    else if (key === "right") this.useState("rightRunning");
+    else if (this.#direction === "left") this.useState("leftStay");
+    else this.useState("rightStay");
   }
 
   useState(state) {
@@ -66,7 +156,7 @@ class ControllerManager {
         },
         {
           name: "neck",
-          distance: 1.5,
+          distance: 1,
           degree: 270,
           reference: "bellyButton",
         },
@@ -114,7 +204,7 @@ class ControllerManager {
         },
         {
           name: "butt",
-          distance: 0.7,
+          distance: 1.2,
           degree: 90,
           reference: "bellyButton",
         },
@@ -207,9 +297,10 @@ class ControllerManager {
 }
 
 class NodeController {
-  bone;
   #manager;
   #state;
+  #originalBone;
+  bone;
   sprite;
   draw;
 
@@ -217,6 +308,7 @@ class NodeController {
     this.sprite = new Graphics();
     this.bone = bone;
     this.draw = draw;
+    this.#originalBone = bone;
     this.#manager = manager;
     this.#state = new NothingState();
 
@@ -229,6 +321,8 @@ class NodeController {
       animate: AnimateState,
       mirror: MirrorState,
       set: SetState,
+      followingMouse: FollowingMouseState,
+      copyRadian: CopyRadianState,
       nothing: NothingState,
     };
 
@@ -236,11 +330,19 @@ class NodeController {
       throw new Error(`Estado "${order.type}" desconocido.`);
 
     this.#state.clean?.();
-    this.#state = new states[order.type](this.bone, order);
+    this.#state = new states[order.type](this.#originalBone, order);
   }
 
   update(time) {
     this.#state.update(time);
+  }
+
+  addDecorator(decorator) {
+    this.bone = Object.setPrototypeOf(decorator, this.bone);
+  }
+
+  cleanDecorators() {
+    this.bone = this.#originalBone;
   }
 }
 
@@ -271,7 +373,6 @@ class AnimateState {
       }
 
       if (kf.hasOwnProperty("distance")) kf.distance *= PLAYER_FACTOR;
-
       parsedKeyframes[key] = kf;
     }
 
@@ -307,10 +408,43 @@ class SetState {
   constructor(bone, order) {
     if (order.hasOwnProperty("degree"))
       bone.radian = degreeToRadian(order.degree);
-    if (order.hasOwnProperty("distance")) bone.distance = order.distance;
+    if (order.hasOwnProperty("distance"))
+      bone.distance = order.distance * PLAYER_FACTOR;
   }
 
   update() {}
+}
+
+class FollowingMouseState {
+  #bone;
+
+  constructor(bone) {
+    this.#bone = bone;
+  }
+
+  update() {
+    let x = this.#bone.absX + control.mouse.x * 0.75,
+      y = this.#bone.absY + control.mouse.y * 0.75,
+      rad = calcRadian(y, x);
+
+    this.#bone.radian = rad;
+  }
+}
+
+class CopyRadianState {
+  #bone;
+  #reference;
+  #offset;
+
+  constructor(bone, order) {
+    this.#bone = bone;
+    this.#reference = bone.skull.getBone(order.boneReference);
+    this.#offset = order.offset;
+  }
+
+  update() {
+    this.#bone.radian = this.#reference.radian + this.#offset;
+  }
 }
 
 class NothingState {
@@ -361,29 +495,29 @@ class Bone {
   }
 
   get x() {
-    return this.#calcX();
-  }
-
-  get y() {
-    return this.#calcY();
-  }
-
-  connect(bone) {
-    this.reference = bone;
-  }
-
-  #calcX() {
     return (
       this.reference.x +
       this.distance * Math.cos(this.origin.radian + this.radian)
     );
   }
 
-  #calcY() {
+  get y() {
     return (
       this.reference.y +
       this.distance * Math.sin(this.origin.radian + this.radian)
     );
+  }
+
+  get absX() {
+    return this.distance * Math.cos(this.radian);
+  }
+
+  get absY() {
+    return this.distance * Math.sin(this.radian);
+  }
+
+  connect(bone) {
+    this.reference = bone;
   }
 }
 
