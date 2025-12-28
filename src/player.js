@@ -1,15 +1,19 @@
 import {
-  invertOrders,
-  leftPoitingArms,
-  rightPointingArms,
+  playerBonesProps,
   runningLegs,
-  runningThorax,
+  runningRightThorax,
+  runningLeftThorax,
+  stayLeftThorax,
   stayLegs,
-  stayThorax,
-  swapOrders,
+  stayRightThorax,
 } from "./player-orders.js";
 import { control } from "./control.js";
-import { degreeToRadian, calcRadian } from "./utils.js";
+import {
+  degreeToRadian,
+  calcRadian,
+  distance,
+  circleInterception,
+} from "./utils.js";
 import { Container, Graphics } from "pixi.js";
 import gsap from "gsap";
 
@@ -37,53 +41,27 @@ class ControllerManager {
   #skull;
   #direction;
   #speed;
-  #stateOrders = {
-    rightStay: {
-      ...rightPointingArms,
-      ...stayThorax,
-      ...stayLegs,
-    },
-    leftStay: {
-      ...leftPoitingArms,
-      ...invertOrders(stayThorax),
-      ...invertOrders(
-        swapOrders(
-          stayLegs,
-          ["leftHip", "rightHip"],
-          ["leftKnee", "rightKnee"],
-          ["leftAnkle", "rightAnkle"],
-        ),
-      ),
-    },
-    rightRunning: {
-      ...leftPoitingArms,
-      ...runningThorax,
-      ...runningLegs,
-    },
-    leftRunning: {
-      ...rightPointingArms,
-      ...invertOrders(runningThorax),
-      ...invertOrders(runningLegs),
-    },
-  };
+  #state;
+  #suscriptors;
 
   constructor(imageSource) {
     this.container = new Container();
     this.#skull = this.#createSkull();
-    this.#controllers = this.#createControllers();
+    this.#controllers = this.#createControllers(imageSource);
     this.#direction = "right";
+    this.#state = "standing";
     this.#speed = 0;
 
     this.container.position.set(300, 200);
-    for (let node of Object.values(this.#controllers))
-      this.container.addChild(node.sprite);
+    for (let ctr of Object.values(this.#controllers))
+      this.container.addChild(ctr.container);
 
     this.handleKeyUp = this.handleKeyUp.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
     control.onkeyup(this.handleKeyUp);
     control.onkeydown(this.handleKeyDown);
 
-    this.useState("leftStay");
+    this.useState("standing", this.#direction);
   }
 
   update(time) {
@@ -95,16 +73,16 @@ class ControllerManager {
   #updateMovement(time) {
     const ASC = 0.7;
 
-    let key = control.lastPressed("left", "right");
+    let direction = control.lastPressed("left", "right");
 
-    if (key && key !== this.#direction) {
-      this.#changeDirection(key);
+    if (direction && direction !== this.#direction) {
+      this.#changeDirection(direction);
       this.#speed = -this.#speed;
     }
 
-    if (key === "left")
+    if (direction === "left")
       this.#speed = Math.max(this.#speed - ASC * time.deltaTime, -10);
-    else if (key === "right")
+    else if (direction === "right")
       this.#speed = Math.min(this.#speed + ASC * time.deltaTime, 10);
     else {
       let sign = Math.sign(this.#speed);
@@ -120,245 +98,339 @@ class ControllerManager {
 
   #changeDirection(direction) {
     this.#direction = direction;
+    for (let ctr of Object.values(this.#controllers))
+      ctr.changeDirection(this.#direction);
+  }
+
+  listenMessage(message, cb) {
+    if (!this.#suscriptors[message]) this.#suscriptors[message] = [];
+
+    this.#suscriptors[message].push(cb);
+  }
+
+  sendMessage(message, data) {
+    if (!this.#suscriptors[message])
+      throw new Error(`Mensaje "${message}" inavildo.`);
+
+    this.#suscriptors.forEach((cb) => cb(data));
   }
 
   handleKeyDown() {
-    let key = control.lastPressed("left", "right");
+    let direction = control.lastPressed("left", "right");
 
-    if (key === "left") this.useState("leftRunning");
-    else if (key === "right") this.useState("rightRunning");
+    if (direction && this.#state === "standing")
+      this.useState("running", this.#direction);
+    else if (direction) {
+      this.#speed =
+        Math.abs(this.#speed) * (this.#direction === "right" ? 1 : -1);
+      this.#changeDirection(direction);
+    }
   }
 
   handleKeyUp() {
-    let key = control.lastPressed("left", "right");
+    let direction = control.lastPressed("left", "right");
 
-    if (key === "left") this.useState("leftRunning");
-    else if (key === "right") this.useState("rightRunning");
-    else if (this.#direction === "left") this.useState("leftStay");
-    else this.useState("rightStay");
+    if (direction) {
+      this.#speed *= -1;
+      this.#changeDirection(direction);
+    } else this.useState("standing");
   }
 
   useState(state) {
-    if (!this.#stateOrders.hasOwnProperty(state))
-      throw new Error(`Estado "${state}" invalido`);
-
-    for (let k in this.#stateOrders[state])
-      this.#controllers[k].setOrder(this.#stateOrders[state][k]);
+    this.#state = state;
+    for (let ctr of Object.values(this.#controllers))
+      ctr.useState(state, this.#direction);
   }
 
   #createSkull() {
-    let skull = new Skull(),
-      propsBones = [
-        {
-          name: "bellyButton",
-          distance: 0,
-          degree: 270,
-        },
-        {
-          name: "neck",
-          distance: 1,
-          degree: 270,
-          reference: "bellyButton",
-        },
-        {
-          name: "leftShoulder",
-          distance: 1,
-          degree: 10,
-          reference: "neck",
-        },
-        {
-          name: "leftElbow",
-          distance: 1.3,
-          degree: 0,
-          reference: "leftShoulder",
-        },
-        {
-          name: "leftWrist",
-          distance: 1.1,
-          degree: 0,
-          reference: "leftElbow",
-        },
-        {
-          name: "rightShoulder",
-          distance: 1,
-          degree: 170,
-          reference: "neck",
-        },
-        {
-          name: "rightElbow",
-          distance: 1.3,
-          degree: 180,
-          reference: "rightShoulder",
-        },
-        {
-          name: "rightWrist",
-          distance: 1.1,
-          degree: 180,
-          reference: "rightElbow",
-        },
-        {
-          name: "head",
-          distance: 1,
-          degree: 270,
-          reference: "neck",
-        },
-        {
-          name: "butt",
-          distance: 1.2,
-          degree: 90,
-          reference: "bellyButton",
-        },
-        {
-          name: "rightHip",
-          distance: 0.5,
-          degree: 180,
-          reference: "butt",
-        },
-        {
-          name: "rightKnee",
-          distance: 2,
-          degree: 90,
-          reference: "rightHip",
-        },
-        {
-          name: "rightAnkle",
-          distance: 1.5,
-          degree: 90,
-          reference: "rightKnee",
-        },
-        {
-          name: "leftHip",
-          distance: 0.5,
-          degree: 0,
-          reference: "butt",
-        },
-        {
-          name: "leftKnee",
-          distance: 2,
-          degree: 90,
-          reference: "leftHip",
-        },
-        {
-          name: "leftAnkle",
-          distance: 1.5,
-          degree: 90,
-          reference: "leftKnee",
-        },
-      ];
+    let skull = new Skull();
 
-    propsBones.forEach(({ name, distance, degree, reference: refName }) => {
-      let bone = skull.createBone(
-          name,
-          distance * PLAYER_FACTOR,
-          degreeToRadian(degree),
-        ),
-        reference = refName ? skull.getBone(refName) : skull.origin;
+    playerBonesProps.forEach(
+      ({ name, distance, degree, reference: refName }) => {
+        let bone = skull.createBone(
+            name,
+            distance * PLAYER_FACTOR,
+            degreeToRadian(degree),
+          ),
+          reference = refName ? skull.getBone(refName) : skull.origin;
 
-      bone.connect(reference);
-    });
+        bone.connect(reference);
+      },
+    );
 
     return skull;
   }
 
-  #createControllers() {
-    let controllers = {},
-      bonesNames = [
-        "head",
-        "bellyButton",
-        "neck",
-        "leftShoulder",
-        "leftElbow",
-        "leftWrist",
-        "rightShoulder",
-        "rightElbow",
-        "rightWrist",
-        "butt",
-        "leftHip",
-        "leftKnee",
-        "leftAnkle",
-        "rightHip",
-        "rightKnee",
-        "rightAnkle",
-      ];
-
-    bonesNames.forEach((name) => {
-      controllers[name] = new NodeController({
-        bone: this.#skull.getBone(name),
+  #createControllers(imageSource) {
+    return {
+      head: new HeadController({
+        imageSource,
         manager: this,
-        color: name === "leftKnee" ? "red" : "royalblue",
-        draw() {
-          this.sprite.position.set(this.bone.x, this.bone.y);
-        },
-      });
-    });
-
-    return controllers;
+        bones: this.#skull.getBones("head"),
+      }),
+      arms: new ArmsController({
+        imageSource,
+        manager: this,
+        bones: this.#skull.getBones(
+          "leftShoulder",
+          "leftElbow",
+          "leftWrist",
+          "rightShoulder",
+          "rightElbow",
+          "rightWrist",
+        ),
+      }),
+      thorax: new ThoraxController({
+        imageSource,
+        manager: this,
+        bones: this.#skull.getBones("neck", "bellyButton", "butt"),
+      }),
+      legs: new LegsController({
+        imageSource,
+        manager: this,
+        bones: this.#skull.getBones(
+          "leftHip",
+          "leftKnee",
+          "leftAnkle",
+          "rightHip",
+          "rightKnee",
+          "rightAnkle",
+        ),
+      }),
+    };
   }
 }
 
-class NodeController {
-  #manager;
-  #state;
-  #originalBone;
-  bone;
-  sprite;
-  draw;
+class BaseController {
+  _manager;
+  _state;
+  #stateName;
+  _sprites;
+  _bones;
+  _imageSource;
+  container;
 
-  constructor({ imageSource, bone, draw, manager, color }) {
-    this.sprite = new Graphics();
-    this.bone = bone;
-    this.draw = draw;
-    this.#originalBone = bone;
-    this.#manager = manager;
-    this.#state = new NothingState();
-
-    this.sprite.circle(0, 0, 5).fill(color ?? "royalblue");
-    this.sprite.position.set(this.bone.x, this.bone.y);
-  }
-
-  setOrder(order) {
-    let states = {
-      animate: AnimateState,
-      mirror: MirrorState,
-      set: SetState,
-      followingMouse: FollowingMouseState,
-      copyRadian: CopyRadianState,
-      nothing: NothingState,
-    };
-
-    if (!states.hasOwnProperty(order.type))
-      throw new Error(`Estado "${order.type}" desconocido.`);
-
-    this.#state.clean?.();
-    this.#state = new states[order.type](this.#originalBone, order);
+  constructor({ imageSource, bones, manager }) {
+    this.container = new Container();
+    this._manager = manager;
+    this._bones = bones;
+    this._imageSource = imageSource;
+    this._sprites = this.#createSprites();
+    this._state = new NothingState();
   }
 
   update(time) {
-    this.#state.update(time);
+    this._state.update(time);
   }
 
-  addDecorator(decorator) {
-    this.bone = Object.setPrototypeOf(decorator, this.bone);
+  draw() {
+    for (let name in this._bones) {
+      let sprite = this._sprites[name],
+        bone = this._bones[name];
+
+      sprite.position.set(bone.x, bone.y);
+    }
   }
 
-  cleanDecorators() {
-    this.bone = this.#originalBone;
+  useState(state, direction) {
+    if (!this._states.hasOwnProperty(state))
+      throw new Error(`Estado "${state}" desconocido.`);
+
+    this._state.clean?.();
+    this._state = this._states[state]();
+    this.#stateName = state;
+    this.changeDirection(direction);
+  }
+
+  changeDirection(direction) {
+    this._stateHandlers?.[this.#stateName]?.(direction);
+  }
+
+  #createSprites() {
+    let sprites = {};
+
+    for (let [name, bone] of Object.entries(this._bones)) {
+      let sprite = new Graphics();
+
+      sprite.circle(0, 0, 5).fill("royalblue").position.set(bone.x, bone.y);
+      sprites[name] = sprite;
+      this.container.addChild(sprite);
+    }
+
+    return sprites;
   }
 }
 
-class AnimateState {
-  #time;
-  #tween;
+class HeadController extends BaseController {
+  _states;
+  _stateHandlers;
 
-  constructor(bone, order) {
+  constructor({ imageSource, bones, manager }) {
+    super({ imageSource, bones, manager });
+    this._states = {
+      standing: this.#createHeadState.bind(this),
+      running: this.#createHeadState.bind(this),
+    };
+    this._stateHandlers = {
+      standing: this.#changeDirectionSet.bind(this),
+      running: this.#changeDirectionSet.bind(this),
+    };
+  }
+
+  #createHeadState() {
+    return new SetState({
+      bones: this._bones,
+      positions: {
+        head: { degree: 280 },
+      },
+    });
+  }
+
+  #changeDirectionSet(direction) {
+    this.container.scale.x = direction === "right" ? 1 : -1;
+  }
+}
+
+class ArmsController extends BaseController {
+  _states;
+  _stateHandlers;
+
+  constructor({ imageSource, bones, manager }) {
+    super({ imageSource, bones, manager });
+    this._states = {
+      standing: this.#createPointingState.bind(this),
+      running: this.#createPointingState.bind(this),
+    };
+    this._stateHandlers = {
+      standing: this.#pointingDirectionChange.bind(this),
+      running: this.#pointingDirectionChange.bind(this),
+    };
+  }
+
+  #createPointingState() {
+    return new PointingArmsState({
+      bones: this._bones,
+      manager: this._manager,
+    });
+  }
+
+  #pointingDirectionChange(direction) {
+    this._state.changeDirection(direction);
+  }
+}
+
+class ThoraxController extends BaseController {
+  _states;
+  _stateHandlers;
+
+  constructor({ imageSource, bones, manager }) {
+    super({ imageSource, bones, manager });
+    this._states = {
+      standing: this.#createStandingState.bind(this),
+      running: this.#createRunningState.bind(this),
+    };
+    this._stateHandlers = {
+      standing: this.#handleStandingDirectionChange.bind(this),
+      running: this.#handleRunningDirectionChange.bind(this),
+    };
+  }
+
+  #createStandingState() {
+    return new SetState({
+      bones: this._bones,
+      positions: stayRightThorax,
+    });
+  }
+
+  #createRunningState() {
+    return new LoopState({
+      animations: runningRightThorax,
+      bones: this._bones,
+      duration: 0.5,
+    });
+  }
+
+  #handleRunningDirectionChange(direction) {
+    this._state.setAnimation(
+      direction === "right" ? runningRightThorax : runningLeftThorax,
+    );
+  }
+
+  #handleStandingDirectionChange(direction) {
+    this._state.setPositions(
+      direction === "right" ? stayRightThorax : stayLeftThorax,
+    );
+  }
+}
+
+class LegsController extends BaseController {
+  _states;
+  _stateHandlers;
+
+  constructor({ imageSource, bones, manager }) {
+    super({ imageSource, bones, manager });
+    this._states = {
+      standing: this.#createStandingState.bind(this),
+      running: this.#createRunningState.bind(this),
+    };
+    this._stateHandlers = {
+      standing: this.#legsChangeDirection.bind(this),
+      running: this.#legsChangeDirection.bind(this),
+    };
+  }
+
+  #createStandingState() {
+    return new SetState({
+      bones: this._bones,
+      positions: stayLegs,
+    });
+  }
+
+  #createRunningState() {
+    return new LoopState({
+      animations: runningLegs,
+      bones: this._bones,
+      duration: 1,
+    });
+  }
+
+  #legsChangeDirection(direction) {
+    this.container.scale.x = direction === "right" ? 1 : -1;
+  }
+}
+
+class LoopState {
+  #time;
+  #timeline;
+  #duration;
+  #bones;
+
+  constructor({ duration, bones, animations }) {
+    this.#duration = duration;
+    this.#bones = bones;
+    this.setAnimation(animations);
+  }
+
+  setAnimation(animations) {
+    this.#timeline?.kill();
     this.#time = 0;
-    this.#tween = gsap.to(bone, {
-      startAt: order.startAt ?? {},
-      keyframes: this.#parseKeyframes(order.keyframes),
+    this.#timeline = gsap.timeline({
       paused: true,
-      duration: order.duration,
       repeat: Infinity,
     });
+
+    for (let [name, keyframes] of Object.entries(animations)) {
+      let bone = this.#bones[name];
+
+      this.#timeline.to(
+        bone,
+        {
+          keyframes: this.#parseKeyframes(keyframes),
+          duration: this.#duration,
+        },
+        0,
+      );
+    }
   }
 
   #parseKeyframes(keyframes) {
@@ -381,69 +453,133 @@ class AnimateState {
 
   update(time) {
     this.#time += time.deltaMS / 1000;
-    this.#tween.seek(this.#time);
+    this.#timeline.seek(this.#time);
   }
 
   clean() {
-    this.#tween.kill();
-  }
-}
-
-class MirrorState {
-  #bone;
-  #reference;
-
-  constructor(bone, order) {
-    this.#reference = bone.skull.getBone(order.boneReference);
-    this.#bone = bone;
-  }
-
-  update() {
-    this.#bone.distance = this.#reference.distance;
-    this.#bone.radian = this.#reference.radian + Math.PI;
+    this.#timeline.kill();
   }
 }
 
 class SetState {
-  constructor(bone, order) {
-    if (order.hasOwnProperty("degree"))
-      bone.radian = degreeToRadian(order.degree);
-    if (order.hasOwnProperty("distance"))
-      bone.distance = order.distance * PLAYER_FACTOR;
+  #bones;
+
+  constructor({ bones, positions }) {
+    this.#bones = bones;
+    this.setPositions(positions);
+  }
+
+  setPositions(positions) {
+    for (let [name, { degree, distance }] of Object.entries(positions)) {
+      let bone = this.#bones[name];
+
+      if (degree || degree === 0) bone.radian = degreeToRadian(degree);
+      if (distance || distance === 0) bone.distance = distance * PLAYER_FACTOR;
+    }
   }
 
   update() {}
 }
 
-class FollowingMouseState {
-  #bone;
+class PointingArmsState {
+  offsetStrategy;
+  #bones;
+  #direction;
+  #view;
+  #manager;
 
-  constructor(bone) {
-    this.#bone = bone;
+  constructor({ bones, manager }) {
+    this.#bones = bones;
+    this.#manager = manager;
+    this.#direction = "right";
+    this.#view = "left";
   }
 
-  update() {
-    let x = this.#bone.absX + control.mouse.x * 0.75,
-      y = this.#bone.absY + control.mouse.y * 0.75,
-      rad = calcRadian(y, x);
-
-    this.#bone.radian = rad;
-  }
-}
-
-class CopyRadianState {
-  #bone;
-  #reference;
-  #offset;
-
-  constructor(bone, order) {
-    this.#bone = bone;
-    this.#reference = bone.skull.getBone(order.boneReference);
-    this.#offset = order.offset;
+  update(time) {
+    this.#rightArm(time);
+    this.#leftArm(time);
   }
 
-  update() {
-    this.#bone.radian = this.#reference.radian + this.#offset;
+  changeDirection(direction) {
+    this.#direction = direction;
+    this.#adjustShoulders();
+  }
+
+  #rightArm(time) {
+    let { rightElbow, rightWrist } = this.#bones,
+      x = rightWrist.absX + control.mouse.x * 0.75 * time.deltaTime,
+      y = rightWrist.absY + control.mouse.y * 0.75 * time.deltaTime,
+      rad = calcRadian(y, x),
+      currView;
+
+    rightWrist.radian = rad;
+    rightElbow.radian = rad;
+
+    currView = rad > Math.PI * 0.5 && rad < Math.PI * 1.5 ? "left" : "right";
+
+    if (currView !== this.#view) {
+      this.#view = currView;
+      this.#adjustShoulders();
+    }
+  }
+
+  #adjustShoulders() {
+    let isFront = this.#direction === this.#view,
+      { leftShoulder, rightShoulder } = this.#bones;
+
+    if (isFront) {
+      leftShoulder.distance = 0.1 * PLAYER_FACTOR;
+      rightShoulder.distance = 0.1 * PLAYER_FACTOR;
+      leftShoulder.radian = degreeToRadian(90);
+      rightShoulder.radian = degreeToRadian(90);
+    } else {
+      leftShoulder.distance = 1 * PLAYER_FACTOR;
+      rightShoulder.distance = 1 * PLAYER_FACTOR;
+
+      if (this.#direction === "right") {
+        leftShoulder.radian = degreeToRadian(10);
+        rightShoulder.radian = degreeToRadian(170);
+      } else {
+        leftShoulder.radian = degreeToRadian(170);
+        rightShoulder.radian = degreeToRadian(10);
+      }
+    }
+  }
+
+  #leftArm() {
+    let { leftShoulder, leftElbow, leftWrist } = this.#bones,
+      target = this.#getWristTarget(),
+      { x, y } = circleInterception(
+        {
+          x: leftShoulder.x,
+          y: leftShoulder.y,
+          radius: 1.3 * PLAYER_FACTOR,
+        },
+        {
+          x: target.x,
+          y: target.y,
+          radius: 1.1 * PLAYER_FACTOR,
+        },
+      );
+
+    leftElbow.setPosition(x, y);
+    leftWrist.setPosition(target.x, target.y);
+  }
+
+  #getWristTarget() {
+    let { rightShoulder, rightElbow, rightWrist } = this.#bones,
+      isFront = this.#direction === this.#view;
+
+    if (isFront)
+      return {
+        x: rightElbow.x + rightWrist.absX * 0.5,
+        y: rightElbow.y + rightWrist.absY * 0.5,
+      };
+    else
+      return {
+        x: rightShoulder.x + rightElbow.absX * 0.3,
+        y: rightShoulder.y + rightElbow.absY * 0.3,
+      };
   }
 }
 
@@ -476,6 +612,16 @@ class Skull {
 
   getBone(name) {
     return this.bones[name];
+  }
+
+  getBones(...names) {
+    let bones = {};
+
+    names.forEach((name) => {
+      bones[name] = this.bones[name];
+    });
+
+    return bones;
   }
 }
 
@@ -514,6 +660,14 @@ class Bone {
 
   get absY() {
     return this.distance * Math.sin(this.radian);
+  }
+
+  setPosition(x, y) {
+    let dist = distance(x, y, this.reference.x, this.reference.y),
+      rad = calcRadian(y - this.reference.y, x - this.reference.x);
+
+    this.distance = dist;
+    this.radian = rad;
   }
 
   connect(bone) {

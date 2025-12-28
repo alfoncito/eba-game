@@ -1,174 +1,187 @@
 import { deepCopy } from "./utils";
 
-export const stayLegs = {
-  leftHip: {
-    type: "set",
-    distance: 0.5,
+export const playerBonesProps = [
+  {
+    name: "bellyButton",
+    distance: 0,
+    degree: 270,
+  },
+  {
+    name: "neck",
+    distance: 1,
+    degree: 270,
+    reference: "bellyButton",
+  },
+  {
+    name: "leftShoulder",
+    distance: 1,
+    degree: 10,
+    reference: "neck",
+  },
+  {
+    name: "leftElbow",
+    distance: 1.3,
     degree: 0,
+    reference: "leftShoulder",
   },
-  leftKnee: {
-    type: "set",
-    degree: 55,
+  {
+    name: "leftWrist",
+    distance: 1.1,
+    degree: 0,
+    reference: "leftElbow",
   },
-  leftAnkle: {
-    type: "set",
-    degree: 95,
+  {
+    name: "rightShoulder",
+    distance: 1,
+    degree: 170,
+    reference: "neck",
   },
-  rightHip: {
-    type: "set",
+  {
+    name: "rightElbow",
+    distance: 1.3,
+    degree: 180,
+    reference: "rightShoulder",
+  },
+  {
+    name: "rightWrist",
+    distance: 1.1,
+    degree: 180,
+    reference: "rightElbow",
+  },
+  {
+    name: "head",
+    distance: 1,
+    degree: 270,
+    reference: "neck",
+  },
+  {
+    name: "butt",
+    distance: 1.2,
+    degree: 90,
+    reference: "bellyButton",
+  },
+  {
+    name: "rightHip",
     distance: 0.5,
     degree: 180,
+    reference: "butt",
   },
-  rightKnee: {
-    type: "set",
-    degree: 100,
+  {
+    name: "rightKnee",
+    distance: 2,
+    degree: 90,
+    reference: "rightHip",
   },
-  rightAnkle: {
-    type: "set",
-    degree: 135,
+  {
+    name: "rightAnkle",
+    distance: 1.5,
+    degree: 90,
+    reference: "rightKnee",
   },
+  {
+    name: "leftHip",
+    distance: 0.5,
+    degree: 0,
+    reference: "butt",
+  },
+  {
+    name: "leftKnee",
+    distance: 2,
+    degree: 90,
+    reference: "leftHip",
+  },
+  {
+    name: "leftAnkle",
+    distance: 1.5,
+    degree: 90,
+    reference: "leftKnee",
+  },
+];
+
+export const stayLegs = {
+  leftHip: { distance: 0.5, degree: 0 },
+  leftKnee: { degree: 55 },
+  leftAnkle: { degree: 95 },
+  rightHip: { distance: 0.5, degree: 180 },
+  rightKnee: { degree: 100 },
+  rightAnkle: { degree: 135 },
 };
 
-export const stayThorax = {
-  butt: {
-    type: "set",
-    degree: 80,
-  },
+export const stayRightThorax = {
+  butt: { degree: 80 },
+  neck: { degree: 280 },
+};
+
+export const stayLeftThorax = {
+  butt: { degree: 100 },
+  neck: { degree: 260 },
+};
+
+export const runningRightThorax = {
   neck: {
-    type: "set",
-    degree: 280,
-  },
-};
-
-export const rightPointingArms = {
-  rightWrist: {
-    type: "followingMouse",
-  },
-  rightElbow: {
-    type: "copyRadian",
-    boneReference: "rightWrist",
-    offset: 0.25,
-  },
-};
-
-export const leftPoitingArms = {
-  rightWrist: {
-    type: "followingMouse",
-  },
-  rightElbow: {
-    type: "copyRadian",
-    boneReference: "rightWrist",
-    offset: -0.25,
-  },
-};
-
-export const runningThorax = {
-  neck: {
-    type: "animate",
-    keyframes: {
-      "0%": { degree: 280 },
-      "50%": { degree: 270, ease: "power2.inOut" },
-      "100%": { degree: 280, ease: "power2.inOut" },
-    },
-    duration: 0.5,
+    "0%": { degree: 290 },
+    "50%": { degree: 270, ease: "power2.inOut" },
+    "100%": { degree: 290, ease: "power2.inOut" },
   },
   butt: {
-    type: "animate",
-    keyframes: {
-      "0%": { degree: 100 },
-      "50%": { degree: 90, ease: "power2.inOut" },
-      "100%": { degree: 100, ease: "power2.inOut" },
-    },
-    duration: 0.5,
+    "0%": { degree: 100 },
+    "50%": { degree: 90, ease: "power2.inOut" },
+    "100%": { degree: 100, ease: "power2.inOut" },
+  },
+};
+
+export const runningLeftThorax = {
+  neck: {
+    "0%": { degree: 250 },
+    "50%": { degree: 270, ease: "power2.inOut" },
+    "100%": { degree: 250, ease: "power2.inOut" },
+  },
+  butt: {
+    "0%": { degree: 80 },
+    "50%": { degree: 90, ease: "power2.inOut" },
+    "100%": { degree: 80, ease: "power2.inOut" },
   },
 };
 
 export const runningLegs = {
   leftHip: {
-    type: "animate",
-    keyframes: {
-      "0%": { distance: 0.3 },
-      "50%": { distance: -0.3, ease: "power2.inOut" },
-      "100%": { distance: 0.3, ease: "power2.inOut" },
-    },
-    duration: 1,
+    "0%": { distance: 0.3 },
+    "50%": { distance: -0.3, ease: "power2.inOut" },
+    "100%": { distance: 0.3, ease: "power2.inOut" },
   },
   leftKnee: {
-    type: "animate",
-    keyframes: {
-      "0%": { degree: 20 },
-      "15%": { degree: 45, ease: "power3.inOut" },
-      "50%": { degree: 135, ease: "none" },
-      "65%": { degree: 120, ease: "power3.inOut" },
-      "100%": { degree: 20, ease: "none" },
-    },
-    duration: 1,
+    "0%": { degree: 20 },
+    "15%": { degree: 45, ease: "power3.inOut" },
+    "50%": { degree: 135, ease: "none" },
+    "65%": { degree: 120, ease: "power3.inOut" },
+    "100%": { degree: 20, ease: "none" },
   },
   leftAnkle: {
-    type: "animate",
-    keyframes: {
-      "0%": { degree: 115 },
-      "15%": { degree: 55, ease: "power3.inOut" },
-      "50%": { degree: 145, ease: "power1.in" },
-      "65%": { degree: 190, ease: "none" },
-      "80%": { degree: 210, ease: "none" },
-      "100%": { degree: 115, ease: "power3.out" },
-    },
-    duration: 1,
+    "0%": { degree: 115 },
+    "15%": { degree: 55, ease: "power3.inOut" },
+    "50%": { degree: 145, ease: "power1.in" },
+    "65%": { degree: 190, ease: "none" },
+    "80%": { degree: 210, ease: "none" },
+    "100%": { degree: 115, ease: "power3.out" },
   },
   rightHip: {
-    type: "mirror",
-    boneReference: "leftHip",
+    "0%": { distance: -0.3 },
+    "50%": { distance: 0.3, ease: "power2.inOut" },
+    "100%": { distance: -0.3, ease: "power2.inOut" },
   },
   rightKnee: {
-    type: "animate",
-    keyframes: {
-      "0%": { degree: 135 },
-      "15%": { degree: 120, ease: "power3.inOut" },
-      "50%": { degree: 20, ease: "none" },
-      "65%": { degree: 45, ease: "power3.inOut" },
-      "100%": { degree: 135, ease: "none" },
-    },
-    duration: 1,
+    "0%": { degree: 135 },
+    "15%": { degree: 120, ease: "power3.inOut" },
+    "50%": { degree: 20, ease: "none" },
+    "65%": { degree: 45, ease: "power3.inOut" },
+    "100%": { degree: 135, ease: "none" },
   },
   rightAnkle: {
-    type: "animate",
-    keyframes: {
-      "0%": { degree: 145 },
-      "15%": { degree: 190, ease: "none" },
-      "30%": { degree: 210, ease: "none" },
-      "50%": { degree: 115, ease: "power3.out" },
-      "65%": { degree: 55, ease: "power3.inOut" },
-      "100%": { degree: 145, ease: "power1.in" },
-    },
-    duration: 1,
+    "0%": { degree: 145 },
+    "15%": { degree: 190, ease: "none" },
+    "30%": { degree: 210, ease: "none" },
+    "50%": { degree: 115, ease: "power3.out" },
+    "65%": { degree: 55, ease: "power3.inOut" },
+    "100%": { degree: 145, ease: "power1.in" },
   },
-};
-
-export const invertOrders = (orders) => {
-  let invertedOrders = deepCopy(orders);
-
-  for (let order of Object.values(invertedOrders)) {
-    if (order.type === "animate") {
-      for (let frame of Object.values(order.keyframes))
-        if (frame.hasOwnProperty("degree")) frame.degree = 180 - frame.degree;
-    } else if (order.type === "set") {
-      if (order.hasOwnProperty("degree")) order.degree = 180 - order.degree;
-    }
-  }
-
-  return invertedOrders;
-};
-
-export const swapOrders = (orders, ...swops) => {
-  let copy = deepCopy(orders);
-
-  swops.forEach(([order1, order2]) => {
-    let aux = copy[order1];
-
-    copy[order1] = copy[order2];
-    copy[order2] = aux;
-  });
-
-  return copy;
 };
