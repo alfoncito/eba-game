@@ -8,6 +8,7 @@ let control = {
   right: false,
   jump: false,
   mouse: { x: 0, y: 0 },
+  shoot: false,
   stack: [],
   lastPressed(...keys) {
     for (let i = this.stack.length - 1; i >= 0; i--) {
@@ -79,6 +80,16 @@ document.addEventListener("mousemove", (e) => {
 
   prevX = e.clientX;
   prevY = e.clientY;
+});
+
+document.addEventListener("mousedown", (e) => {
+  e.preventDefault();
+  control.shoot = true;
+});
+
+document.addEventListener("mouseup", (e) => {
+  e.preventDefault();
+  control.shoot = false;
 });
 
 const lockMouse = () => {

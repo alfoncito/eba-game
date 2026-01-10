@@ -6,6 +6,10 @@ import {
   stayLeftThorax,
   stayLegs,
   stayRightThorax,
+  jumpingLegs,
+  fallingLegs,
+  crouchingLegs,
+  getupLegs,
 } from "./player-orders.js";
 import { control } from "./control.js";
 import {
@@ -39,18 +43,19 @@ class ControllerManager {
   container;
   #controllers;
   #skull;
-  #direction;
-  #speed;
+  direction;
   #state;
   #suscriptors;
+  speed;
 
   constructor(imageSource) {
     this.container = new Container();
     this.#skull = this.#createSkull();
+    this.direction = "right";
+    this.#state = null;
+    this.speed = { x: 0, y: 0 };
+    this.#suscriptors = {};
     this.#controllers = this.#createControllers(imageSource);
-    this.#direction = "right";
-    this.#state = "standing";
-    this.#speed = 0;
 
     this.container.position.set(300, 200);
     for (let ctr of Object.values(this.#controllers))
@@ -61,45 +66,19 @@ class ControllerManager {
     control.onkeyup(this.handleKeyUp);
     control.onkeydown(this.handleKeyDown);
 
-    this.useState("standing", this.#direction);
+    this.useState("standing", { direction: this.direction });
   }
 
   update(time) {
-    this.#updateMovement(time);
+    this.#state.update(time);
     for (let k in this.#controllers) this.#controllers[k].update(time);
     for (let k in this.#controllers) this.#controllers[k].draw(time);
   }
 
-  #updateMovement(time) {
-    const ASC = 0.7;
-
-    let direction = control.lastPressed("left", "right");
-
-    if (direction && direction !== this.#direction) {
-      this.#changeDirection(direction);
-      this.#speed = -this.#speed;
-    }
-
-    if (direction === "left")
-      this.#speed = Math.max(this.#speed - ASC * time.deltaTime, -10);
-    else if (direction === "right")
-      this.#speed = Math.min(this.#speed + ASC * time.deltaTime, 10);
-    else {
-      let sign = Math.sign(this.#speed);
-
-      if (sign === 1)
-        this.#speed = Math.max(this.#speed - ASC * time.deltaTime, 0);
-      else if (sign === -1)
-        this.#speed = Math.min(this.#speed + ASC * time.deltaTime, 0);
-    }
-
-    this.container.position.x += this.#speed * time.deltaTime;
-  }
-
-  #changeDirection(direction) {
-    this.#direction = direction;
+  changeDirection(direction) {
+    this.direction = direction;
     for (let ctr of Object.values(this.#controllers))
-      ctr.changeDirection(this.#direction);
+      ctr.changeDirection(this.direction);
   }
 
   listenMessage(message, cb) {
@@ -112,34 +91,27 @@ class ControllerManager {
     if (!this.#suscriptors[message])
       throw new Error(`Mensaje "${message}" inavildo.`);
 
-    this.#suscriptors.forEach((cb) => cb(data));
+    this.#suscriptors[message].forEach((cb) => cb(data));
   }
 
-  handleKeyDown() {
-    let direction = control.lastPressed("left", "right");
+  handleKeyDown() {}
 
-    if (direction && this.#state === "standing")
-      this.useState("running", this.#direction);
-    else if (direction) {
-      this.#speed =
-        Math.abs(this.#speed) * (this.#direction === "right" ? 1 : -1);
-      this.#changeDirection(direction);
-    }
-  }
+  handleKeyUp() {}
 
-  handleKeyUp() {
-    let direction = control.lastPressed("left", "right");
+  useState(state, data = {}) {
+    let states = {
+      standing: StandingPlayerState,
+      running: RunningPlayerState,
+      jumping: JumpingPlayerState,
+      crouch: CrouchPlayerState,
+      getup: GetUpPlayerState,
+    };
 
-    if (direction) {
-      this.#speed *= -1;
-      this.#changeDirection(direction);
-    } else this.useState("standing");
-  }
+    if (!states.hasOwnProperty(state)) throw new Error();
+    data = Object.assign({ direction: this.direction }, data);
 
-  useState(state) {
-    this.#state = state;
-    for (let ctr of Object.values(this.#controllers))
-      ctr.useState(state, this.#direction);
+    this.#state = new states[state](this, data);
+    for (let ctr of Object.values(this.#controllers)) ctr.useState(state, data);
   }
 
   #createSkull() {
@@ -201,6 +173,196 @@ class ControllerManager {
   }
 }
 
+class BasePlayerState {
+  _player;
+  X_ASCELERATION = 0.7;
+  Y_ASCELERATION = 0.5;
+
+  constructor(player) {
+    this._player = player;
+  }
+
+  _xMovement(time) {
+    let direction = control.lastPressed("left", "right"),
+      dt = time.deltaTime;
+
+    if (direction && direction !== this._player.direction) {
+      this._player.changeDirection(direction);
+      this._player.speed.x *= -1;
+    }
+
+    if (direction === "left")
+      this._player.speed.x = Math.max(
+        this._player.speed.x - this.X_ASCELERATION * dt,
+        -10,
+      );
+    else if (direction === "right")
+      this._player.speed.x = Math.min(
+        this._player.speed.x + this.X_ASCELERATION * dt,
+        10,
+      );
+    else {
+      let sign = Math.sign(this._player.speed.x);
+
+      if (sign === 1)
+        this._player.speed.x = Math.max(
+          this._player.speed.x - this.X_ASCELERATION * dt,
+          0,
+        );
+      else if (sign === -1)
+        this._player.speed.x = Math.min(
+          this._player.speed.x + this.X_ASCELERATION * dt,
+          0,
+        );
+    }
+
+    this._player.container.position.x += this._player.speed.x * dt;
+  }
+
+  _shooting() {
+    if (control.shoot) console.log("piuuu!!!");
+  }
+
+  _createAnimation(target, opts) {
+    return {
+      tween: gsap.to(target, opts),
+      _time: 0,
+      update(time) {
+        this._time += time.deltaMS / 1000;
+        this.tween.seek(this._time, false);
+      },
+    };
+  }
+}
+
+class StandingPlayerState extends BasePlayerState {
+  constructor(player) {
+    super(player);
+  }
+
+  update() {
+    this._shooting();
+    if (control.jump) this._player.useState("jumping");
+    else if (control.left || control.right) this._player.useState("running");
+    else if (control.down) this._player.useState("crouch");
+  }
+}
+
+class RunningPlayerState extends BasePlayerState {
+  constructor(player) {
+    super(player);
+  }
+
+  update(time) {
+    this._shooting();
+    this._xMovement(time);
+
+    if (control.jump) this._player.useState("jumping");
+    else if (this._player.speed.x === 0) this._player.useState("standing");
+    else if (control.down && !(control.left || control.right))
+      this._player.useState("crouch");
+  }
+}
+
+class JumpingPlayerState extends BasePlayerState {
+  #FLOOR = 200;
+  #falling;
+
+  constructor(player) {
+    super(player);
+    this._player.speed.y = 15;
+    this.#falling = false;
+  }
+
+  update(time) {
+    if (!control.jump) this._player.speed.y = Math.min(this._player.speed.y, 3);
+
+    this._shooting();
+    this._xMovement(time);
+    this._player.speed.y -= this.Y_ASCELERATION * time.deltaTime;
+    this._player.container.position.y -= this._player.speed.y * time.deltaTime;
+
+    if (!this.#falling && this._player.speed.y <= -2) {
+      this.#falling = true;
+      this._player.sendMessage("falling");
+    }
+
+    if (this._player.container.y >= this.#FLOOR) {
+      this._player.container.position.y = this.#FLOOR;
+      this._player.speed.x === 0
+        ? this._player.useState("standing")
+        : this._player.useState("running");
+    }
+  }
+}
+
+class CrouchPlayerState extends BasePlayerState {
+  #anim;
+  #originY;
+  #originX;
+
+  constructor(player, { direction }) {
+    super(player);
+
+    this._player.speed.x = 0;
+    this.#originY = this._player.container.position.y;
+    this.#originX = this._player.container.position.x;
+    this.#anim = this._createAnimation(this._player.container.position, {
+      y: `+=${2.45 * PLAYER_FACTOR}`,
+      x: `${direction === "right" ? "-" : "+"}=${0.7 * PLAYER_FACTOR}`,
+      duration: 0.1,
+      repeat: 0,
+      paused: true,
+      ease: "none",
+    });
+  }
+
+  update(time) {
+    this.#anim.update(time);
+
+    if (
+      control.left ||
+      control.right ||
+      (control.up && !control.down) ||
+      control.jump
+    ) {
+      let progress = this.#anim.tween.progress();
+
+      this.#anim.tween.kill();
+      this._player.useState("getup", {
+        originX: this.#originX,
+        originY: this.#originY,
+        progress,
+      });
+    }
+  }
+}
+
+class GetUpPlayerState extends BasePlayerState {
+  #anim;
+
+  constructor(player, { originY, originX, progress }) {
+    super(player);
+    this.#anim = this._createAnimation(this._player.container.position, {
+      y: originY,
+      x: originX,
+      duration: 0.1 * progress,
+      repeat: 0,
+      paused: true,
+      onComplete: this.#handleComplete,
+      callbackScope: this,
+    });
+  }
+
+  update(time) {
+    this.#anim.update(time);
+  }
+
+  #handleComplete() {
+    this._player.useState("standing");
+  }
+}
+
 class BaseController {
   _manager;
   _state;
@@ -232,14 +394,14 @@ class BaseController {
     }
   }
 
-  useState(state, direction) {
+  useState(state, data) {
     if (!this._states.hasOwnProperty(state))
       throw new Error(`Estado "${state}" desconocido.`);
 
     this._state.clean?.();
-    this._state = this._states[state]();
+    this._state = this._states[state](data);
     this.#stateName = state;
-    this.changeDirection(direction);
+    this.changeDirection(data.direction);
   }
 
   changeDirection(direction) {
@@ -270,10 +432,16 @@ class HeadController extends BaseController {
     this._states = {
       standing: this.#createHeadState.bind(this),
       running: this.#createHeadState.bind(this),
+      jumping: this.#createHeadState.bind(this),
+      crouch: this.#createHeadState.bind(this),
+      getup: this.#createHeadState.bind(this),
     };
     this._stateHandlers = {
       standing: this.#changeDirectionSet.bind(this),
       running: this.#changeDirectionSet.bind(this),
+      jumping: this.#changeDirectionSet.bind(this),
+      crouch: this.#changeDirectionSet.bind(this),
+      getup: this.#changeDirectionSet.bind(this),
     };
   }
 
@@ -300,10 +468,16 @@ class ArmsController extends BaseController {
     this._states = {
       standing: this.#createPointingState.bind(this),
       running: this.#createPointingState.bind(this),
+      jumping: this.#createPointingState.bind(this),
+      crouch: this.#createPointingState.bind(this),
+      getup: this.#createPointingState.bind(this),
     };
     this._stateHandlers = {
       standing: this.#pointingDirectionChange.bind(this),
       running: this.#pointingDirectionChange.bind(this),
+      jumping: this.#pointingDirectionChange.bind(this),
+      crouch: this.#pointingDirectionChange.bind(this),
+      getup: this.#pointingDirectionChange.bind(this),
     };
   }
 
@@ -328,10 +502,16 @@ class ThoraxController extends BaseController {
     this._states = {
       standing: this.#createStandingState.bind(this),
       running: this.#createRunningState.bind(this),
+      jumping: this.#createStandingState.bind(this),
+      crouch: this.#createStandingState.bind(this),
+      getup: this.#createStandingState.bind(this),
     };
     this._stateHandlers = {
       standing: this.#handleStandingDirectionChange.bind(this),
       running: this.#handleRunningDirectionChange.bind(this),
+      jumping: this.#handleStandingDirectionChange.bind(this),
+      crouch: this.#handleStandingDirectionChange.bind(this),
+      getup: this.#handleStandingDirectionChange.bind(this),
     };
   }
 
@@ -343,7 +523,7 @@ class ThoraxController extends BaseController {
   }
 
   #createRunningState() {
-    return new LoopState({
+    return new AnimateState({
       animations: runningRightThorax,
       bones: this._bones,
       duration: 0.5,
@@ -372,25 +552,66 @@ class LegsController extends BaseController {
     this._states = {
       standing: this.#createStandingState.bind(this),
       running: this.#createRunningState.bind(this),
+      jumping: this.#createJumpingState.bind(this),
+      crouch: this.#createCrouchingState.bind(this),
+      getup: this.#createGetupState.bind(this),
     };
     this._stateHandlers = {
       standing: this.#legsChangeDirection.bind(this),
       running: this.#legsChangeDirection.bind(this),
+      jumping: this.#legsChangeDirection.bind(this),
+      crouch: this.#legsChangeDirection.bind(this),
+      getup: this.#legsChangeDirection.bind(this),
     };
+
+    this._manager.listenMessage("falling", this.#handleFalling.bind(this));
+  }
+
+  #handleFalling() {
+    this._state.setAnimation(fallingLegs);
   }
 
   #createStandingState() {
-    return new SetState({
+    return new AnimateState({
+      animations: stayLegs,
       bones: this._bones,
-      positions: stayLegs,
+      duration: 0.1,
+      repeat: 0,
     });
   }
 
   #createRunningState() {
-    return new LoopState({
+    return new AnimateState({
       animations: runningLegs,
       bones: this._bones,
       duration: 1,
+    });
+  }
+
+  #createJumpingState() {
+    return new AnimateState({
+      animations: jumpingLegs,
+      bones: this._bones,
+      duration: 0.5,
+      repeat: 0,
+    });
+  }
+
+  #createCrouchingState() {
+    return new AnimateState({
+      animations: crouchingLegs,
+      bones: this._bones,
+      duration: 0.1,
+      repeat: 0,
+    });
+  }
+
+  #createGetupState({ progress }) {
+    return new AnimateState({
+      animations: getupLegs,
+      bones: this._bones,
+      duration: 0.1 * progress,
+      repeat: 0,
     });
   }
 
@@ -399,15 +620,19 @@ class LegsController extends BaseController {
   }
 }
 
-class LoopState {
+class AnimateState {
   #time;
   #timeline;
   #duration;
   #bones;
+  #repeat;
+  #cbEnd;
 
-  constructor({ duration, bones, animations }) {
+  constructor({ duration, bones, animations, repeat, cbEnd }) {
     this.#duration = duration;
     this.#bones = bones;
+    this.#repeat = repeat ?? Infinity;
+    this.#cbEnd = cbEnd;
     this.setAnimation(animations);
   }
 
@@ -416,7 +641,11 @@ class LoopState {
     this.#time = 0;
     this.#timeline = gsap.timeline({
       paused: true,
-      repeat: Infinity,
+      repeat: this.#repeat,
+      onComplete: () => {
+        this.clean();
+        this.#cbEnd?.();
+      },
     });
 
     for (let [name, keyframes] of Object.entries(animations)) {
@@ -437,15 +666,12 @@ class LoopState {
     let parsedKeyframes = {};
 
     for (let [key, value] of Object.entries(keyframes)) {
-      let kf = Object.assign({}, value);
-
-      if (kf.hasOwnProperty("degree")) {
-        kf.radian = degreeToRadian(value.degree);
-        delete kf.degree;
-      }
-
-      if (kf.hasOwnProperty("distance")) kf.distance *= PLAYER_FACTOR;
-      parsedKeyframes[key] = kf;
+      if (Object.prototype.isPrototypeOf(value))
+        parsedKeyframes[key] = this.#parseKeyframes(value);
+      else if (key === "degree") parsedKeyframes.radian = degreeToRadian(value);
+      else if (key === "distance")
+        parsedKeyframes.distance = value * PLAYER_FACTOR;
+      else parsedKeyframes[key] = value;
     }
 
     return parsedKeyframes;
@@ -453,11 +679,13 @@ class LoopState {
 
   update(time) {
     this.#time += time.deltaMS / 1000;
-    this.#timeline.seek(this.#time);
+    this.#timeline?.seek(this.#time);
   }
 
   clean() {
     this.#timeline.kill();
+    this.#timeline = null;
+    this.#time = 0;
   }
 }
 

@@ -1,5 +1,3 @@
-import { deepCopy } from "./utils";
-
 export const playerBonesProps = [
   {
     name: "bellyButton",
@@ -99,22 +97,34 @@ export const playerBonesProps = [
 ];
 
 export const stayLegs = {
-  leftHip: { distance: 0.5, degree: 0 },
-  leftKnee: { degree: 55 },
-  leftAnkle: { degree: 95 },
-  rightHip: { distance: 0.5, degree: 180 },
-  rightKnee: { degree: 100 },
-  rightAnkle: { degree: 135 },
+  leftHip: {
+    "100%": { distance: 0.5, degree: 0 },
+  },
+  leftKnee: {
+    "100%": { degree: 55 },
+  },
+  leftAnkle: {
+    "100%": { degree: 95 },
+  },
+  rightHip: {
+    "100%": { distance: 0.5, degree: 180 },
+  },
+  rightKnee: {
+    "100%": { degree: 100 },
+  },
+  rightAnkle: {
+    "100%": { degree: 135 },
+  },
 };
 
 export const stayRightThorax = {
-  butt: { degree: 80 },
   neck: { degree: 280 },
+  butt: { degree: 90 },
 };
 
 export const stayLeftThorax = {
-  butt: { degree: 100 },
   neck: { degree: 260 },
+  butt: { degree: 90 },
 };
 
 export const runningRightThorax = {
@@ -183,5 +193,65 @@ export const runningLegs = {
     "50%": { degree: 115, ease: "power3.out" },
     "65%": { degree: 55, ease: "power3.inOut" },
     "100%": { degree: 145, ease: "power1.in" },
+  },
+};
+
+export const jumpingLegs = {
+  leftKnee: {
+    "100%": { degree: 0, ease: "power3.inOut" },
+  },
+  leftAnkle: {
+    "100%": { degree: 140, ease: "power3.inOut" },
+  },
+  rightKnee: {
+    "100%": { degree: -20, ease: "power3.inOut" },
+  },
+  rightAnkle: {
+    "100%": { degree: 120, ease: "power3.inOut" },
+  },
+};
+
+export const fallingLegs = {
+  leftKnee: {
+    "100%": { degree: 55 },
+  },
+  leftAnkle: {
+    "100%": { degree: 105 },
+  },
+  rightKnee: {
+    "100%": { degree: 85 },
+  },
+  rightAnkle: {
+    "100%": { degree: 95 },
+  },
+};
+
+export const crouchingLegs = {
+  leftKnee: {
+    "100%": { degree: -25, ease: "none" },
+  },
+  leftAnkle: {
+    "100%": { degree: 95, ease: "none" },
+  },
+  rightKnee: {
+    "100%": { degree: -10, ease: "none" },
+  },
+  rightAnkle: {
+    "100%": { degree: 138, ease: "none" },
+  },
+};
+
+export const getupLegs = {
+  leftKnee: {
+    "100%": { degree: 80, ease: "none" },
+  },
+  leftAnkle: {
+    "100%": { degree: 90, ease: "none" },
+  },
+  rightKnee: {
+    "100%": { degree: 90, ease: "none" },
+  },
+  rightAnkle: {
+    "100%": { degree: 100, ease: "none" },
   },
 };
