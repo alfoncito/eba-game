@@ -395,17 +395,31 @@ class BaseController {
   }
 
   useState(state, data) {
-    if (!this._states.hasOwnProperty(state))
-      throw new Error(`Estado "${state}" desconocido.`);
+    let createState;
+
+    for (let [strStates, funct] of Object.entries(this._states)) {
+      if (strStates.includes(state)) {
+        createState = funct;
+        break;
+      }
+    }
+
+    if (!createState) throw new Error(`Estado "${state}" desconocido`);
 
     this._state.clean?.();
-    this._state = this._states[state](data);
+    this._state = createState(data);
     this.#stateName = state;
     this.changeDirection(data.direction);
   }
 
   changeDirection(direction) {
-    this._stateHandlers?.[this.#stateName]?.(direction);
+    //this._stateHandlers?.[this.#stateName]?.(direction);
+    for (let [strStates, funct] of Object.entries(this._directionHandlers)) {
+      if (strStates.includes(this.#stateName)) {
+        funct(direction);
+        break;
+      }
+    }
   }
 
   #createSprites() {
@@ -425,23 +439,17 @@ class BaseController {
 
 class HeadController extends BaseController {
   _states;
-  _stateHandlers;
+  _directionHandlers;
 
   constructor({ imageSource, bones, manager }) {
     super({ imageSource, bones, manager });
     this._states = {
-      standing: this.#createHeadState.bind(this),
-      running: this.#createHeadState.bind(this),
-      jumping: this.#createHeadState.bind(this),
-      crouch: this.#createHeadState.bind(this),
-      getup: this.#createHeadState.bind(this),
+      ["standing|running|jumping|crouch|getup"]:
+        this.#createHeadState.bind(this),
     };
-    this._stateHandlers = {
-      standing: this.#changeDirectionSet.bind(this),
-      running: this.#changeDirectionSet.bind(this),
-      jumping: this.#changeDirectionSet.bind(this),
-      crouch: this.#changeDirectionSet.bind(this),
-      getup: this.#changeDirectionSet.bind(this),
+    this._directionHandlers = {
+      ["standing|running|jumping|crouch|getup"]:
+        this.#changeDirectionSet.bind(this),
     };
   }
 
@@ -461,23 +469,17 @@ class HeadController extends BaseController {
 
 class ArmsController extends BaseController {
   _states;
-  _stateHandlers;
+  _directionHandlers;
 
   constructor({ imageSource, bones, manager }) {
     super({ imageSource, bones, manager });
     this._states = {
-      standing: this.#createPointingState.bind(this),
-      running: this.#createPointingState.bind(this),
-      jumping: this.#createPointingState.bind(this),
-      crouch: this.#createPointingState.bind(this),
-      getup: this.#createPointingState.bind(this),
+      ["standing|running|jumping|crouch|getup"]:
+        this.#createPointingState.bind(this),
     };
-    this._stateHandlers = {
-      standing: this.#pointingDirectionChange.bind(this),
-      running: this.#pointingDirectionChange.bind(this),
-      jumping: this.#pointingDirectionChange.bind(this),
-      crouch: this.#pointingDirectionChange.bind(this),
-      getup: this.#pointingDirectionChange.bind(this),
+    this._directionHandlers = {
+      ["standing|running|jumping|crouch|getup"]:
+        this.#pointingDirectionChange.bind(this),
     };
   }
 
@@ -495,23 +497,18 @@ class ArmsController extends BaseController {
 
 class ThoraxController extends BaseController {
   _states;
-  _stateHandlers;
+  _directionHandlers;
 
   constructor({ imageSource, bones, manager }) {
     super({ imageSource, bones, manager });
     this._states = {
-      standing: this.#createStandingState.bind(this),
-      running: this.#createRunningState.bind(this),
-      jumping: this.#createStandingState.bind(this),
-      crouch: this.#createStandingState.bind(this),
-      getup: this.#createStandingState.bind(this),
+      ["standing|jumping|crouch|getup"]: this.#createStandingState.bind(this),
+      ["running"]: this.#createRunningState.bind(this),
     };
-    this._stateHandlers = {
-      standing: this.#handleStandingDirectionChange.bind(this),
-      running: this.#handleRunningDirectionChange.bind(this),
-      jumping: this.#handleStandingDirectionChange.bind(this),
-      crouch: this.#handleStandingDirectionChange.bind(this),
-      getup: this.#handleStandingDirectionChange.bind(this),
+    this._directionHandlers = {
+      ["standing|jumping|crouch|getup"]:
+        this.#handleStandingDirectionChange.bind(this),
+      ["running"]: this.#handleRunningDirectionChange.bind(this),
     };
   }
 
@@ -545,7 +542,7 @@ class ThoraxController extends BaseController {
 
 class LegsController extends BaseController {
   _states;
-  _stateHandlers;
+  _directionHandlers;
 
   constructor({ imageSource, bones, manager }) {
     super({ imageSource, bones, manager });
@@ -556,12 +553,9 @@ class LegsController extends BaseController {
       crouch: this.#createCrouchingState.bind(this),
       getup: this.#createGetupState.bind(this),
     };
-    this._stateHandlers = {
-      standing: this.#legsChangeDirection.bind(this),
-      running: this.#legsChangeDirection.bind(this),
-      jumping: this.#legsChangeDirection.bind(this),
-      crouch: this.#legsChangeDirection.bind(this),
-      getup: this.#legsChangeDirection.bind(this),
+    this._directionHandlers = {
+      ["standing|running|jumping|crouch|getup"]:
+        this.#legsChangeDirection.bind(this),
     };
 
     this._manager.listenMessage("falling", this.#handleFalling.bind(this));
