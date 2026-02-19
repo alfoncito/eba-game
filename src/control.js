@@ -1,3 +1,5 @@
+import { calcRadian } from "./utils";
+
 let keydownEvents = new Set(),
   keyupEvents = new Set();
 
@@ -8,6 +10,7 @@ let control = {
   right: false,
   jump: false,
   mouse: { x: 0, y: 0 },
+  mouseRadian: 0,
   shoot: false,
   stack: [],
   lastPressed(...keys) {
@@ -73,10 +76,14 @@ let prevX = 0,
 
 document.addEventListener("mousemove", (e) => {
   let deltaX = e.clientX - prevX,
-    deltaY = e.clientY - prevY;
+    deltaY = e.clientY - prevY,
+    h = 10,
+    x = Math.cos(control.mouseRadian) * h + deltaX * 0.5,
+    y = Math.sin(control.mouseRadian) * h + deltaY * 0.5;
 
   control.mouse.x = deltaX;
   control.mouse.y = deltaY;
+  control.mouseRadian = calcRadian(y, x);
 
   prevX = e.clientX;
   prevY = e.clientY;

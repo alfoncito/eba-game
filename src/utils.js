@@ -24,14 +24,15 @@ export const distance = (x1, y1, x2, y2) => {
   return Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
 };
 
-export const circleInterception = (p1, p2) => {
-  let d = distance(p1.x, p1.y, p2.x, p2.y),
-    a = (p1.radius ** 2 - p2.radius ** 2 + d ** 2) / (2 * d),
-    h = Math.sqrt(p1.radius ** 2 - a ** 2);
+export const circleInterception = (cir1, cir2, sum = true) => {
+  let d = distance(cir1.x, cir1.y, cir2.x, cir2.y),
+    a = (cir1.radius ** 2 - cir2.radius ** 2 + d ** 2) / (2 * d),
+    h = Math.sqrt(cir1.radius ** 2 - a ** 2),
+    f = sum ? 1 : -1;
 
   return {
-    x: (a / d) * (p2.x - p1.x) + p1.x + (h / d) * (p2.y - p1.y),
-    y: (a / d) * (p2.y - p1.y) + p1.y + (h / d) * (p2.x - p1.x),
+    x: (a / d) * (cir2.x - cir1.x) + cir1.x + (h / d) * (cir2.y - cir1.y) * f,
+    y: (a / d) * (cir2.y - cir1.y) + cir1.y + (h / d) * (cir2.x - cir1.x) * f,
   };
 };
 

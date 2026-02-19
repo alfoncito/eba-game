@@ -18,7 +18,7 @@ import {
   distance,
   circleInterception,
 } from "./utils.js";
-import { Container, Graphics } from "pixi.js";
+import { Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
 import gsap from "gsap";
 
 const PLAYER_FACTOR = 40;
@@ -372,11 +372,10 @@ class BaseController {
   _imageSource;
   container;
 
-  constructor({ imageSource, bones, manager }) {
+  constructor({ bones, manager }) {
     this.container = new Container();
     this._manager = manager;
     this._bones = bones;
-    this._imageSource = imageSource;
     this._sprites = this.#createSprites();
     this._state = new NothingState();
   }
@@ -422,6 +421,10 @@ class BaseController {
     }
   }
 
+  _addSprites() {
+    this.container.addChild(...Object.values(this._sprites));
+  }
+
   #createSprites() {
     let sprites = {};
 
@@ -440,9 +443,30 @@ class BaseController {
 class HeadController extends BaseController {
   _states;
   _directionHandlers;
+  #frames;
 
   constructor({ imageSource, bones, manager }) {
-    super({ imageSource, bones, manager });
+    super({ bones, manager });
+    this.#frames = {
+      head: {
+        front: new Rectangle(0, 0, 100, 100),
+        side: new Rectangle(100, 0, 100, 100),
+        up: new Rectangle(200, 0, 100, 100),
+        down: new Rectangle(300, 0, 100, 100),
+      },
+    };
+    this._sprites = {
+      head: new Sprite({
+        texture: new Texture({
+          source: imageSource,
+          frame: this.#frames.head.side,
+          dynamic: true,
+        }),
+        anchor: { x: 0.35, y: 0.8 },
+        scale: 0.6,
+      }),
+    };
+
     this._states = {
       ["standing|running|jumping|crouch|getup"]:
         this.#createHeadState.bind(this),
@@ -451,6 +475,55 @@ class HeadController extends BaseController {
       ["standing|running|jumping|crouch|getup"]:
         this.#changeDirectionSet.bind(this),
     };
+    this._manager.listenMessage(
+      "adjustShoulders",
+      this.#handleAdjustShoulders.bind(this),
+    );
+
+    this._addSprites();
+  }
+
+  draw() {
+    let { x, y } = this._bones.head,
+      rad = control.mouseRadian,
+      head = this._sprites.head;
+
+    this._sprites.head.position.set(x, y);
+
+    if (rad >= 5.495 || control.mouseRadian < 0.785) {
+      head.anchor.x = 0.35;
+      head.scale.x = Math.abs(this._sprites.head.scale.x);
+      head.texture.frame = this.#frames.head.side;
+      head.rotation = control.mouseRadian;
+    } else if (rad >= 0.785 && rad < 2.355) {
+      head.texture.frame = this.#frames.head.down;
+      head.anchor.x = 0.5;
+      head.rotation = 0;
+    } else if (rad >= 2.355 && rad < 3.927) {
+      head.anchor.x = 0.35;
+      head.scale.x = -Math.abs(head.scale.x);
+      head.texture.frame = this.#frames.head.side;
+      head.rotation = rad + Math.PI;
+    } else {
+      head.anchor.x = 0.5;
+      head.texture.frame = this.#frames.head.up;
+      head.rotation = 0;
+    }
+
+    head.texture.updateUvs();
+  }
+
+  #handleAdjustShoulders(pos) {
+    if (pos === "front")
+      this.#frames.head = Object.assign(this.#frames.head, {
+        up: new Rectangle(200, 0, 100, 100),
+        down: new Rectangle(300, 0, 100, 100),
+      });
+    else if (pos === "back")
+      this.#frames.head = Object.assign(this.#frames.head, {
+        up: new Rectangle(500, 0, 100, 100),
+        down: new Rectangle(400, 0, 100, 100),
+      });
   }
 
   #createHeadState() {
@@ -463,7 +536,7 @@ class HeadController extends BaseController {
   }
 
   #changeDirectionSet(direction) {
-    this.container.scale.x = direction === "right" ? 1 : -1;
+    // this.container.scale.x = direction === "right" ? 1 : -1;
   }
 }
 
@@ -498,9 +571,28 @@ class ArmsController extends BaseController {
 class ThoraxController extends BaseController {
   _states;
   _directionHandlers;
+  #frames;
 
   constructor({ imageSource, bones, manager }) {
-    super({ imageSource, bones, manager });
+    super({ bones, manager });
+    this.#frames = {
+      thorax: {
+        front: new Rectangle(0, 100, 200, 150),
+        side: new Rectangle(200, 100, 200, 150),
+        back: new Rectangle(400, 100, 200, 150),
+      },
+    };
+    this._sprites = {
+      thorax: new Sprite({
+        texture: new Texture({
+          source: imageSource,
+          frame: this.#frames.thorax.side,
+          dynamic: true,
+        }),
+        scale: 0.6,
+      }),
+    };
+
     this._states = {
       ["standing|jumping|crouch|getup"]: this.#createStandingState.bind(this),
       ["running"]: this.#createRunningState.bind(this),
@@ -510,6 +602,25 @@ class ThoraxController extends BaseController {
         this.#handleStandingDirectionChange.bind(this),
       ["running"]: this.#handleRunningDirectionChange.bind(this),
     };
+    this._manager.listenMessage(
+      "adjustShoulders",
+      this.#handleAdjustShoulders.bind(this),
+    );
+
+    this._sprites.thorax.anchor.set(0.5, 0.2);
+    this._addSprites();
+  }
+
+  draw() {
+    let neck = this._bones.neck;
+
+    this._sprites.thorax.position.set(neck.x, neck.y);
+  }
+
+  #handleAdjustShoulders(pos) {
+    this._sprites.thorax.texture.frame = this.#frames.thorax[pos];
+    this._sprites.thorax.texture.updateUvs();
+    console.log(this._sprites.thorax.texture.frame.x);
   }
 
   #createStandingState() {
@@ -531,6 +642,8 @@ class ThoraxController extends BaseController {
     this._state.setAnimation(
       direction === "right" ? runningRightThorax : runningLeftThorax,
     );
+    this._sprites.thorax.scale.x =
+      Math.abs(this._sprites.thorax.scale.x) * (direction === "right" ? 1 : -1);
   }
 
   #handleStandingDirectionChange(direction) {
@@ -729,15 +842,18 @@ class PointingArmsState {
 
   #rightArm(time) {
     let { rightElbow, rightWrist } = this.#bones,
-      x = rightWrist.absX + control.mouse.x * 0.75 * time.deltaTime,
-      y = rightWrist.absY + control.mouse.y * 0.75 * time.deltaTime,
-      rad = calcRadian(y, x),
+      //  x = rightWrist.absX + control.mouse.x * 0.75 * time.deltaTime,
+      //  y = rightWrist.absY + control.mouse.y * 0.75 * time.deltaTime,
+      //  rad = calcRadian(y, x),
       currView;
 
-    rightWrist.radian = rad;
-    rightElbow.radian = rad;
+    rightWrist.radian = control.mouseRadian;
+    rightElbow.radian = control.mouseRadian;
 
-    currView = rad > Math.PI * 0.5 && rad < Math.PI * 1.5 ? "left" : "right";
+    currView =
+      control.mouseRadian > Math.PI * 0.5 && control.mouseRadian < Math.PI * 1.5
+        ? "left"
+        : "right";
 
     if (currView !== this.#view) {
       this.#view = currView;
@@ -754,6 +870,7 @@ class PointingArmsState {
       rightShoulder.distance = 0.1 * PLAYER_FACTOR;
       leftShoulder.radian = degreeToRadian(90);
       rightShoulder.radian = degreeToRadian(90);
+      this.#manager.sendMessage("adjustShoulders", "side");
     } else {
       leftShoulder.distance = 1 * PLAYER_FACTOR;
       rightShoulder.distance = 1 * PLAYER_FACTOR;
@@ -761,9 +878,11 @@ class PointingArmsState {
       if (this.#direction === "right") {
         leftShoulder.radian = degreeToRadian(10);
         rightShoulder.radian = degreeToRadian(170);
+        this.#manager.sendMessage("adjustShoulders", "front");
       } else {
         leftShoulder.radian = degreeToRadian(170);
         rightShoulder.radian = degreeToRadian(10);
+        this.#manager.sendMessage("adjustShoulders", "back");
       }
     }
   }
